@@ -9,6 +9,26 @@ from ..provider_state import ProviderReplayState
 
 
 @dataclass(frozen=True, slots=True)
+class ProviderModelInfo:
+    """供应商模型条目的统一视图，屏蔽各 SDK 字段差异。"""
+
+    model_id: str
+    display_name: str | None = None
+    owned_by: str | None = None
+    created_at: int | None = None
+
+
+class ModelLister(Protocol):
+    """可选能力：列出供应商当前可用的模型。"""
+
+    async def list_models(
+        self, *, model_set: Any, timeout: float
+    ) -> list[ProviderModelInfo]:
+        """用独占临时资源列举模型；全部页面共用同一个秒级预算。"""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
 class StreamEvent:
     """provider-agnostic 的流事件。"""
 

@@ -1,7 +1,7 @@
-"""为应用启动准备有效模型配置，并调用内核的非生成探测能力。
+"""准备模型供应商配置，并调用内核的清单与非生成探测能力。
 
-本模块只处理领域配置选择、合并及失败隔离，不构造 SDK、HTTP 请求或客户端池。
-探测产生的临时资源属于内核能力；这里不接管外部注入客户端的生命周期。
+本模块只处理领域配置选择、合并及测活失败隔离，不构造 SDK、HTTP 请求或客户端池。
+清单与探测产生的临时资源由内核负责关闭。
 """
 from __future__ import annotations
 
@@ -10,7 +10,40 @@ from dataclasses import replace
 from typing import Any
 
 from src.core.config.model_config import APIProviderSection, ModelConfig, ModelInfoSection
+from src.kernel.llm.exceptions import LLMProviderUnavailableError
+from src.kernel.llm.model_client import ProviderModelInfo
+from src.kernel.llm.model_client.registry import get_model_lister
 from src.kernel.llm.model_client.runtime import ProviderProbeResult, get_provider_probe
+
+
+def _provider_transport_entry(
+    provider: APIProviderSection, *, key: str, trust_env: bool,
+) -> dict[str, Any]:
+    """准备不含模型级覆盖项的供应商默认传输配置。"""
+    return {
+        "api_provider": provider.name,
+        "client_type": provider.client_type,
+        "api_key": key,
+        "base_url": provider.base_url,
+        "timeout": float(provider.timeout),
+        "extra_params": {"trust_env": trust_env},
+    }
+
+
+async def list_provider_models(
+    model_config: ModelConfig, provider_name: str, *, timeout: float, trust_env: bool,
+) -> list[ProviderModelInfo]:
+    """使用指定供应商的默认传输配置查询模型清单。
+
+    在读取凭据前拒绝不支持清单的客户端；不依赖已有模型条目，
+    也不沿用测活的匿名回退或 HTTP 可达性语义。
+    """
+    provider = model_config.get_provider(provider_name)
+    lister = get_model_lister(provider.client_type)
+    if lister is None:
+        raise LLMProviderUnavailableError("当前供应商不支持模型列表能力")
+    entry = _provider_transport_entry(provider, key=provider.get_api_key(), trust_env=trust_env)
+    return await lister.list_models(model_set=entry, timeout=timeout)
 
 
 async def preflight_provider(
@@ -63,14 +96,7 @@ async def preflight_provider(
                     raise
                 # 仅能力明确声明的历史匿名探测可在密钥读取失败后继续。
                 key = ""
-            entries.append({
-                "api_provider": provider.name,
-                "client_type": provider.client_type,
-                "api_key": key,
-                "base_url": provider.base_url,
-                "timeout": float(provider.timeout),
-                "extra_params": {"trust_env": trust_env},
-            })
+            entries.append(_provider_transport_entry(provider, key=key, trust_env=trust_env))
         results.extend(await probe.check(entries, timeout, provider_only=provider_only))
     except Exception as error:
         results.append(ProviderProbeResult(

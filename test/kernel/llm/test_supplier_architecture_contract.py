@@ -17,8 +17,11 @@ NEW_MODULES = (
     "src/kernel/llm/model_client/runtime.py", "src/kernel/llm/model_client/probe_contract.py",
     "test/core/managers/test_llm_runtime.py",
     "test/app/test_bot_supplier_boundary.py", "test/kernel/llm/test_supplier_boundary.py",
-    "test/kernel/llm/test_supplier_probe_resources.py", "test/kernel/llm/test_supplier_architecture_contract.py",
+    "test/kernel/llm/test_supplier_probe_resources.py",
+    "test/kernel/llm/test_supplier_architecture_contract.py",
+    "test/kernel/llm/test_model_listing.py",
     "examples/src/core/llm_runtime_example.py",
+    "examples/src/kernel/llm/model_listing_example.py",
 )
 
 

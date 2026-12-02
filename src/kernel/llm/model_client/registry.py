@@ -8,7 +8,14 @@ from dataclasses import dataclass
 from ..exceptions import LLMConfigurationError, LLMProviderUnavailableError
 from ..types import ModelEntry
 from .anthropic_client import AnthropicChatClient
-from .base import ASRModelClient, ChatModelClient, EmbeddingModelClient, RerankModelClient
+from .base import (
+    ASRModelClient,
+    ChatModelClient,
+    EmbeddingModelClient,
+    ModelLister,
+    ProviderModelInfo,
+    RerankModelClient,
+)
 from .gemini_client import get_default_gemini_client
 from .openai_client import OpenAIChatClient
 from .responses_client import OpenAIResponsesClient
@@ -63,6 +70,30 @@ def is_gemini_client_type(client_type: object) -> bool:
     return _CLIENT_TYPES.get(_normalize_client_type(client_type)) == "gemini"
 
 
+def get_model_lister(client_type: object) -> ModelLister | None:
+    """按注册表归一规则返回默认的模型列表能力。
+
+    Args:
+        client_type: 原始客户端类型或其已声明别名。
+
+    Returns:
+        支持 ``/models`` 的默认适配器；Bedrock 等未实现类型返回 None。
+
+    Raises:
+        LLMProviderUnavailableError: 类型未知、无效或需要独立认证适配器。
+    """
+    resolved_type = resolve_client_type(client_type)
+    if resolved_type == "openai":
+        return OpenAIChatClient()
+    if resolved_type == "responses":
+        return OpenAIResponsesClient()
+    if resolved_type == "anthropic":
+        return AnthropicChatClient()
+    if resolved_type == "gemini":
+        return get_default_gemini_client()
+    return None
+
+
 @dataclass(slots=True)
 class ModelClientRegistry:
     """provider -> client 的注册表。
@@ -86,6 +117,45 @@ class ModelClientRegistry:
             self.anthropic = AnthropicChatClient()
         if self.responses is None:
             self.responses = OpenAIResponsesClient()
+
+    def get_model_lister_for_model(self, model: ModelEntry) -> ModelLister | None:
+        """根据模型配置取得已注入的可选模型列表能力。
+
+        Args:
+            model: 单个模型配置，不修改调用方字典或发起网络请求。
+
+        Returns:
+            已注册且实现 ``list_models`` 的客户端；不支持的 provider 返回 None。
+
+        Raises:
+            LLMProviderUnavailableError: 类型未知、无效或对应能力未注册。
+        """
+        resolved_type = resolve_client_type(model.get("client_type"))
+        if resolved_type not in {"openai", "responses", "anthropic", "gemini"}:
+            return None
+        client = self.get_client_for_model(model)
+        lister = getattr(client, "list_models", None)
+        return client if callable(lister) else None  # type: ignore[return-value]
+
+    async def list_models_for_model(
+        self, model: ModelEntry, *, timeout: float = 10.0
+    ) -> list[ProviderModelInfo]:
+        """按模型配置选取列表能力并返回完整供应商模型清单。
+
+        Args:
+            model: 单个模型配置，作为适配器的 ``model_set`` 传入。
+            timeout: 本次列表操作的秒级预算。
+
+        Returns:
+            适配器规范化后的模型条目列表。
+
+        Raises:
+            LLMProviderUnavailableError: provider 不支持清单能力或未注册适配器。
+        """
+        lister = self.get_model_lister_for_model(model)
+        if lister is None:
+            raise LLMProviderUnavailableError("当前 client 不支持模型列表能力")
+        return await lister.list_models(model_set=model, timeout=timeout)
 
     def matches_replay_target(self, model: ModelEntry, target: tuple[str, str, str]) -> bool:
         """检查签名续轮来源，别名共用技术匹配器且不放宽协议隔离。

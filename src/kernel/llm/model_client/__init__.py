@@ -2,6 +2,8 @@
 
 from .base import (
 	ChatModelClient,
+	ModelLister,
+	ProviderModelInfo,
 	EmbeddingModelClient,
 	RerankModelClient,
 	StreamEvent,
@@ -14,6 +16,8 @@ from .registry import ModelClientRegistry
 
 __all__ = [
 	"ChatModelClient",
+	"ModelLister",
+	"ProviderModelInfo",
 	"EmbeddingModelClient",
 	"RerankModelClient",
 	"StreamEvent",

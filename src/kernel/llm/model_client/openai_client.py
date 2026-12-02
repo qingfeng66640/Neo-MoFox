@@ -37,7 +37,7 @@ from ..exceptions import (
 from ..payload import Image, LLMPayload, ReasoningText, Text, ToolCall, ToolResult, Video
 from ..roles import ROLE
 from ..token_counter import count_payload_tokens
-from .base import StreamEvent
+from .base import ProviderModelInfo, StreamEvent
 from ..request_trace import provider_attempt, start_provider
 from .shared import (
     build_httpx_timeout,
@@ -828,6 +828,127 @@ class OpenAIChatClient:
             dict(extra_body),
         )
 
+
+    async def list_models(
+        self, *, model_set: Any, timeout: float
+    ) -> list[ProviderModelInfo]:
+        """用独占 OpenAI SDK 客户端完整列出当前模型。
+
+        Args:
+            model_set: 单个模型的传输配置，读取凭据、端点与 HTTP 覆盖项。
+            timeout: 整次清单查询的秒级预算，会与模型配置取较小值。
+
+        Returns:
+            按 SDK 分页顺序排列的统一模型条目；合法空页返回空列表。
+
+        Raises:
+            TypeError: model_set 不是单个模型配置字典。
+            ValueError: 凭据、端点或超时配置不合法。
+            TimeoutError: 全部页面共用的查询预算耗尽。
+            Exception: OpenAI SDK 或底层 HTTP 请求失败。
+        """
+        import asyncio
+        import math
+        import httpx
+        from openai import AsyncOpenAI
+        from openai.pagination import AsyncCursorPage
+        from openai.types import Model
+
+        if not isinstance(model_set, dict):
+            raise TypeError("OpenAIChatClient 期望 model_set 为单个模型配置 dict")
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+            raise ValueError("model listing timeout must be a positive finite number")
+        if not math.isfinite(float(timeout)) or float(timeout) <= 0:
+            raise ValueError("model listing timeout must be a positive finite number")
+
+        (
+            api_key,
+            base_url,
+            model_timeout,
+            trust_env,
+            force_ipv4,
+            _extra_params,
+            extra_headers,
+            extra_query,
+            _extra_body,
+        ) = self._extract_model_params(model_set)
+        if model_timeout is not None and (
+            not math.isfinite(model_timeout) or model_timeout <= 0
+        ):
+            raise ValueError("model timeout must be a positive finite number")
+        effective_timeout = min(float(timeout), model_timeout) if model_timeout is not None else float(timeout)
+
+        http_client = httpx.AsyncClient(
+            timeout=build_httpx_timeout(effective_timeout),
+            trust_env=trust_env,
+            transport=build_httpx_transport(force_ipv4=force_ipv4),
+            follow_redirects=False,
+        )
+        sdk: AsyncOpenAI | None = None
+        try:
+            kwargs: dict[str, Any] = {
+                "api_key": api_key,
+                "http_client": http_client,
+                "max_retries": 0,
+                "timeout": effective_timeout,
+            }
+            if base_url:
+                kwargs["base_url"] = base_url
+            sdk = AsyncOpenAI(**kwargs)
+            models: list[ProviderModelInfo] = []
+            query = dict(extra_query)
+            seen_cursors: set[str] = set()
+            deadline = asyncio.get_running_loop().time() + effective_timeout
+            while True:
+                request_options: dict[str, Any] = {
+                    "params": query,
+                    "timeout": effective_timeout,
+                }
+                if extra_headers:
+                    request_options["headers"] = extra_headers
+                async with asyncio.timeout_at(deadline):
+                    page: Any = await sdk.get(
+                        "/models",
+                        cast_to=AsyncCursorPage[Model],
+                        options=request_options,
+                    )
+                if model_set.get("_probe_page_only") is True:
+                    break
+                for item in page.data:
+                    model_id = item.get("id") if isinstance(item, dict) else getattr(item, "id", None)
+                    if not model_id:
+                        continue
+                    owned_by = item.get("owned_by") if isinstance(item, dict) else getattr(item, "owned_by", None)
+                    created = item.get("created") if isinstance(item, dict) else getattr(item, "created", None)
+                    models.append(
+                        ProviderModelInfo(
+                            model_id=str(model_id),
+                            owned_by=str(owned_by) if owned_by is not None else None,
+                            created_at=(
+                                int(created)
+                                if isinstance(created, int) and not isinstance(created, bool)
+                                else None
+                            ),
+                        )
+                    )
+                if not page.has_more:
+                    break
+                last_item = page.data[-1] if page.data else None
+                next_cursor = (
+                    last_item.get("id")
+                    if isinstance(last_item, dict)
+                    else getattr(last_item, "id", None)
+                )
+                if not isinstance(next_cursor, str) or not next_cursor or next_cursor in seen_cursors:
+                    break
+                seen_cursors.add(next_cursor)
+                query["after"] = next_cursor
+            return models
+        finally:
+            if sdk is not None:
+                await sdk.close()
+            else:
+                await http_client.aclose()
 
     # ------------------------------------------------------------------
     # 公开接口

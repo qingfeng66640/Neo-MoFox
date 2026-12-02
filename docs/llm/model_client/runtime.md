@@ -6,12 +6,13 @@
 
 - Bot 只决定何时执行预检、显示状态、停止来源并等待活动任务，再调用默认资源回收。
 - `src/core/managers/llm_runtime.py` 负责领域提供商选择和有效配置准备，复用 `ModelConfig.get_model_set_by_name()`；配置合并失败逐项返回未验证，不降级为默认成功。
-- `get_provider_probe(client_type)` 在技术分发边界选择能力；探测器接收普通技术条目，不读取 core/app 配置模型。
-- Gemini adapter 使用官方 `google-genai==2.33.0` 执行 `models.list(page_size=1)`，不发送生成请求、不启用 SDK 重试。生成池与预检共享传输配置解析，但临时探测资源不借用生成池。
+- `get_provider_probe(client_type)` 在技术分发边界选择测活能力；探测器接收普通技术条目，不读取 core/app 配置模型。OpenAI、Responses、Anthropic 与 Gemini 的测活通过 registry 复用对应的模型列表实现；公开列表入口则由 `ModelClientRegistry.list_models_for_model()` 按实际注入的客户端能力分发，详见[模型列表公共能力](./model_listing.md)。
+- 测活只检查首个响应，不收集或报告完整模型清单，也不发送生成请求。Gemini 使用官方 `google-genai` SDK 并设置 `page_size=1`；探测使用独占临时资源，不借用生成池。OpenAI 与 Anthropic 的 HTTP 状态仍可作为端点可达性信息，例如 403 说明收到服务端响应，但不证明认证、生成权限或配额可用。
+- Jev、Vertex AI 和无效 `client_type` 在请求前拒绝；已识别的 Bedrock 保留原有 legacy 测活路径，不代表它支持公共模型列表能力。
 
-轻量共享契约 `probe_contract.py` 不依赖 adapter，`runtime.py` 重导出同一类型。探测结果 `ProviderProbeResult` 仅含状态 `available/unverified/unsupported`、安全说明、模型覆盖数量、分组数量和条目／组序号；core 追加按配置顺序的 provider 序号，便于定位而不输出敏感名称。不返回 SDK、池、lease、凭据、URL 或响应原文。`available` 仅说明该非生成探测完成，不保证模型生成、认证配额或计费可用。既有其他协议的 `/models` GET 仍保留 HTTP 状态记录行为，HTTP 4xx/5xx 本身不是请求异常。
+轻量共享契约 `probe_contract.py` 不依赖 adapter，`runtime.py` 重导出同一类型。探测结果 `ProviderProbeResult` 仅含状态 `available/unverified/unsupported`、安全说明、模型覆盖数量、分组数量和条目／组序号；core 追加按配置顺序的 provider 序号，便于定位而不输出敏感名称。不返回 SDK、池、lease、凭据、URL、模型清单或响应原文。`available` 仅说明该非生成探测完成，不保证模型生成、认证配额或计费可用。
 
-能力明确声明是否需要逐模型有效配置、是否允许取 key 失败后的匿名兼容探测。仅旧 `/models` 探测允许匿名回退，Gemini 不允许。Gemini 无模型时只检查 provider 默认传输，明确标记未覆盖模型；有模型但全坏时不回退。普通错误隔离，取消继续传播。
+列表入口不静默降级到其他协议，缺少列表能力时会明确报告不支持；HTTP/SDK 错误不会被伪装成空清单。启动测活对普通错误按既有条目隔离规则处理，取消继续传播。
 
 ## 资源所有权
 

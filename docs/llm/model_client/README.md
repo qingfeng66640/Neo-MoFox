@@ -8,7 +8,7 @@
 
 ```
 model_client/
-├── base.py              # 客户端接口协议（ChatModelClient / EmbeddingModelClient / RerankModelClient）
+├── base.py              # 客户端接口协议（含可选模型列表能力）
 ├── openai_client.py     # OpenAI 实现
 ├── anthropic_client.py  # Anthropic 实现
 ├── responses_client.py  # OpenAI Responses API 客户端（内置 web_search 等服务端工具）
@@ -93,6 +93,26 @@ class RerankModelClient(Protocol):
     ) -> list[dict[str, Any]]:
         """发起一次 rerank 请求，返回排序结果。"""
 ```
+
+---
+
+## 模型列表能力
+
+`ModelLister` 是独立于 `ChatModelClient` 的可选能力；仅具备该方法的已注入客户端才能用于公开模型列表入口。`ProviderModelInfo` 提供跨供应商的统一条目视图，registry 根据模型的 `client_type` 和自身实际注入的客户端进行选择，不支持时抛出 `LLMProviderUnavailableError`，不会改用其他协议。HTTP/SDK 错误按原样传播。
+
+```python
+from src.kernel.llm.model_client import ModelClientRegistry, ProviderModelInfo
+from src.kernel.llm.types import ModelEntry
+
+async def list_available_models(
+    registry: ModelClientRegistry,
+    model: ModelEntry,
+) -> list[ProviderModelInfo]:
+    """按模型配置列出其供应商可用模型。"""
+    return await registry.list_models_for_model(model, timeout=10.0)
+```
+
+完整契约、供应商实现差异、资源与分页行为、启动测活边界及离线示例见[模型列表公共能力](./model_listing.md)。该入口不改变既有聊天客户端协议。
 
 ---
 
@@ -428,4 +448,5 @@ request = LLMRequest(model_set=models)  # 会轮流尝试
 - [Response 模块](../response.md)
 - [Policy 模块](../policy/README.md)
 - [OpenAIResponsesClient 与内置 web_search](./responses_client.md)
+- [模型列表公共能力](./model_listing.md)
 

@@ -1,4 +1,4 @@
-"""离线演示领域预检与可替换技术能力，不读取运行配置或访问供应商。"""
+"""离线演示领域预检的可替换探测入口，不读取真实配置或访问供应商。"""
 from __future__ import annotations
 
 import asyncio
@@ -21,7 +21,7 @@ from src.kernel.llm.model_client.runtime import (  # noqa: E402
 
 
 class OfflineProbe:
-    """仅验证接口调用，不构造 SDK、连接池或网络资源。"""
+    """替换测活探测器，避免示例构造 SDK、连接池或网络资源。"""
 
     requires_model_entries = False
     allows_anonymous_probe = False
@@ -43,6 +43,7 @@ async def main() -> None:
     config = ModelConfig(api_providers=[APIProviderSection(
         name="offline", api_key="unused-offline-key", client_type="gemini",
     )], models=[])
+    # 正常测活复用 registry 的模型列表实现；替换领域入口保持本示例完全离线。
     with patch("src.core.managers.llm_runtime.get_provider_probe", offline_probe):
         results = await preflight_llm_providers(config, timeout=1, trust_env=False)
     for result in results:
