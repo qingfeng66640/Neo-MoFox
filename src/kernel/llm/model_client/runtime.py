@@ -22,7 +22,11 @@ class _AdapterModelsProbe:
     allows_anonymous_probe = True
 
     def __init__(self, lister: ModelLister) -> None:
-        """保存已注册的列表能力，不创建额外的生成侧客户端池。"""
+        """保存已注册的列表能力，不创建额外的生成侧客户端池。
+
+        Args:
+            lister: 注册表选出的模型列表能力，用于执行供应商可达性探测。
+        """
         self._lister = lister
 
     async def check(

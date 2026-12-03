@@ -19,7 +19,13 @@ from src.kernel.llm.model_client.runtime import ProviderProbeResult, get_provide
 def _provider_transport_entry(
     provider: APIProviderSection, *, key: str, trust_env: bool,
 ) -> dict[str, Any]:
-    """准备不含模型级覆盖项的供应商默认传输配置。"""
+    """准备不含模型级覆盖项的供应商默认传输配置。
+
+    Args:
+        provider: 提供客户端类型、服务地址和默认超时的供应商配置。
+        key: 本次请求使用的 API 密钥；匿名测活时可传空字符串。
+        trust_env: 是否使用环境中的代理等 HTTP 设置。
+    """
     return {
         "api_provider": provider.name,
         "client_type": provider.client_type,
@@ -37,6 +43,12 @@ async def list_provider_models(
 
     在读取凭据前拒绝不支持清单的客户端；不依赖已有模型条目，
     也不沿用测活的匿名回退或 HTTP 可达性语义。
+
+    Args:
+        model_config: 已加载的模型配置，用于查找供应商。
+        provider_name: ``api_providers`` 中的供应商名称，不是客户端类型。
+        timeout: 全部页面共用的秒级预算，且不超过供应商配置的超时。
+        trust_env: 查询时是否使用环境中的代理等 HTTP 设置。
     """
     provider = model_config.get_provider(provider_name)
     lister = get_model_lister(provider.client_type)

@@ -24,7 +24,12 @@ class ModelLister(Protocol):
     async def list_models(
         self, *, model_set: Any, timeout: float
     ) -> list[ProviderModelInfo]:
-        """用独占临时资源列举模型；全部页面共用同一个秒级预算。"""
+        """用独占临时资源列举模型；全部页面共用同一个秒级预算。
+
+        Args:
+            model_set: 单个模型或供应商默认条目的传输配置，包含端点和凭据等信息。
+            timeout: 调用方提供的整次查询预算，单位为秒。
+        """
         ...
 
 
