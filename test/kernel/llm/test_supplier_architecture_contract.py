@@ -14,7 +14,7 @@ from src.kernel.llm.model_client.registry import ModelClientRegistry
 ROOT = Path(__file__).resolve().parents[3]
 NEW_MODULES = (
     "src/core/managers/llm_runtime.py",
-    "src/kernel/llm/model_client/runtime.py", "src/kernel/llm/model_client/probe_contract.py",
+    "src/kernel/llm/model_client/provider_probe.py", "src/kernel/llm/model_client/probe_contract.py",
     "test/core/managers/test_llm_runtime.py",
     "test/app/test_bot_supplier_boundary.py", "test/kernel/llm/test_supplier_boundary.py",
     "test/kernel/llm/test_supplier_probe_resources.py",
@@ -45,7 +45,7 @@ def test_boundary_module_declarations(relative: str) -> None:
 
 def test_boundary_import_direction_and_bot_responsibility() -> None:
     """职责约束配合行为替换测试，不把字符串消失当作唯一架构证明。"""
-    for relative in ["src/kernel/llm/model_client/runtime.py", "src/kernel/llm/model_client/probe_contract.py"]:
+    for relative in ["src/kernel/llm/model_client/provider_probe.py", "src/kernel/llm/model_client/probe_contract.py"]:
         tree = ast.parse((ROOT / relative).read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
@@ -67,7 +67,7 @@ async def test_public_request_accepts_create_only_client_without_lifecycle_intro
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """替换仅实现 create 的客户端，公共请求及默认关闭不理解其 SDK/池。"""
-    from src.kernel.llm.model_client import gemini_client, runtime
+    from src.kernel.llm.model_client import gemini_client, provider_probe
 
     class CreateOnlyClient:
         """没有 close、SDK 或池属性的外部聊天客户端。"""
@@ -91,7 +91,7 @@ async def test_public_request_accepts_create_only_client_without_lifecycle_intro
     assert await response == "本地结果"
     close = AsyncMock()
     monkeypatch.setattr(gemini_client, "close_gemini_clients", close)
-    await runtime.close_default_model_clients()
+    await provider_probe.close_default_model_clients()
     close.assert_awaited_once_with()
     assert registry.openai is not None
 
@@ -109,7 +109,7 @@ def test_endpoint_parser_rejects_only_required_container_shapes(extra: Any) -> N
 async def test_legacy_probe_transport_failure_is_safe_and_isolated(monkeypatch: pytest.MonkeyPatch) -> None:
     """旧协议传输失败变为安全未验证，后一个条目仍能报告 HTTP 状态。"""
     import httpx
-    from src.kernel.llm.model_client.runtime import get_provider_probe
+    from src.kernel.llm.model_client.provider_probe import get_provider_probe
 
     original = httpx.AsyncClient
     calls = 0

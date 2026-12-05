@@ -12,7 +12,7 @@ from src.app.runtime.bot import Bot
 async def test_bot_preflight_consumes_domain_results_only(monkeypatch: pytest.MonkeyPatch) -> None:
     """通过替换领域入口证明 Bot 不再直接读取供应商或构造网络客户端。"""
     from src.core.managers import llm_runtime
-    from src.kernel.llm.model_client.runtime import ProviderProbeResult
+    from src.kernel.llm.model_client.provider_probe import ProviderProbeResult
 
     config = object()
     monkeypatch.setattr("src.core.config.get_model_config", lambda: config)

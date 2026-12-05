@@ -158,7 +158,7 @@ async def test_full_shutdown_real_source_preserves_active_resource_and_restores_
     monkeypatch: pytest.MonkeyPatch, interrupt: str,
 ) -> None:
     """完整停机接入真实来源，预算或取消不能强关活动池，也不能跳过同步恢复。"""
-    from src.kernel.llm.model_client import gemini_client, runtime
+    from src.kernel.llm.model_client import gemini_client, provider_probe
 
     monkeypatch.setattr("src.app.runtime.bot.ConsoleUIManager", MagicMock())
     bot = Bot()
@@ -183,7 +183,7 @@ async def test_full_shutdown_real_source_preserves_active_resource_and_restores_
         "timeout": 2, "extra_params": {"trust_env": False},
     })
     close = AsyncMock(wraps=client.aclose)
-    monkeypatch.setattr(runtime, "close_default_model_clients", close)
+    monkeypatch.setattr(provider_probe, "close_default_model_clients", close)
     entered, cleaning, release, stopping = (
         asyncio.Event(), asyncio.Event(), asyncio.Event(), asyncio.Event()
     )

@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from src.core.config.model_config import APIProviderSection, ModelConfig  # noqa: E402
 from src.core.managers.llm_runtime import preflight_llm_providers  # noqa: E402
 from src.kernel.llm import LLMProviderUnavailableError  # noqa: E402
-from src.kernel.llm.model_client.runtime import (  # noqa: E402
+from src.kernel.llm.model_client.provider_probe import (  # noqa: E402
     ProviderProbeResult,
     close_default_model_clients,
     get_provider_probe,

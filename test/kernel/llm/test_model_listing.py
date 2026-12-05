@@ -18,7 +18,7 @@ from src.kernel.llm.model_client import (
     OpenAIChatClient,
     ProviderModelInfo,
 )
-from src.kernel.llm.model_client import gemini_client, openai_client, runtime, shared
+from src.kernel.llm.model_client import gemini_client, openai_client, provider_probe, shared
 
 
 def _entry(client_type: str, **changes: Any) -> dict[str, Any]:
@@ -167,7 +167,7 @@ async def test_adapter_probe_counts_http_responses_and_only_checks_first_page(
     transport = _TrackingTransport(handler)
     monkeypatch.setattr(shared if client_type == "anthropic" else openai_client,
                         "build_httpx_transport", lambda *, force_ipv4: transport)
-    result, = await runtime.get_provider_probe(client_type).check([_entry(client_type)], 1.0)
+    result, = await provider_probe.get_provider_probe(client_type).check([_entry(client_type)], 1.0)
     assert (result.status, result.groups, result.covered_models) == ("available", 1, 0)
     assert result.detail == f"HTTP {status}（非生成检查）"
     assert len(transport.requests) == 1 and transport.closed
@@ -390,8 +390,8 @@ async def test_runtime_probe_reuses_registry_lister_without_exposing_models(
             calls.append((model_set, timeout))
             return [ProviderModelInfo("hidden-model")]
 
-    monkeypatch.setattr(runtime.registry, "get_model_lister", lambda client_type: FakeLister())
-    result = await runtime.get_provider_probe("openai").check([_entry("openai")], 1.0)
+    monkeypatch.setattr(provider_probe.registry, "get_model_lister", lambda client_type: FakeLister())
+    result = await provider_probe.get_provider_probe("openai").check([_entry("openai")], 1.0)
     assert result[0].status == "available"
     assert "hidden-model" not in result[0].detail
     assert calls and calls[0][1] == 1.0
@@ -580,16 +580,16 @@ async def test_runtime_probe_maps_lister_errors_to_safe_statuses(
                 """抛出外层测试指定的错误。"""
                 raise error
 
-        monkeypatch.setattr(runtime.registry, "get_model_lister", lambda client_type: FailingLister())
-        result = await runtime.get_provider_probe("openai").check([_entry("openai")], 1.0)
+        monkeypatch.setattr(provider_probe.registry, "get_model_lister", lambda client_type: FailingLister())
+        result = await provider_probe.get_provider_probe("openai").check([_entry("openai")], 1.0)
         received_http = getattr(error, "status_code", None) is not None
         assert result[0].status == ("available" if received_http else "unverified")
         assert result[0].groups == (1 if received_http else 0)
         assert "private" not in result[0].detail
 
-    monkeypatch.setattr(runtime.registry, "get_model_lister", lambda client_type: None)
+    monkeypatch.setattr(provider_probe.registry, "get_model_lister", lambda client_type: None)
     with pytest.raises(LLMProviderUnavailableError):
-        runtime.get_provider_probe("openai")
+        provider_probe.get_provider_probe("openai")
 
 
 @pytest.mark.asyncio
@@ -669,7 +669,7 @@ async def test_gemini_probe_checks_only_first_page_via_public_lister(
 
     transport = _TrackingTransport(handler)
     monkeypatch.setattr(gemini_client, "build_httpx_transport", lambda *, force_ipv4: transport)
-    result = await runtime.get_provider_probe("gemini").check(
+    result = await provider_probe.get_provider_probe("gemini").check(
         [_entry("gemini", base_url="https://offline.invalid/v1beta")], 1.0
     )
     assert result[0].status == "available"

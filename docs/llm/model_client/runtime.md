@@ -1,6 +1,6 @@
 # 启动探测与默认资源边界
 
-`src/kernel/llm/model_client/runtime.py` 是给运行时调用的技术入口，不是新的聊天客户端或全供应商生命周期容器。现有 `ChatModelClient.create`、`LLMRequest`、流消费和聊天插件 API 不变。
+`src/kernel/llm/model_client/provider_probe.py` 是给运行时调用的技术入口，不是新的聊天客户端或全供应商生命周期容器。现有 `ChatModelClient.create`、`LLMRequest`、流消费和聊天插件 API 不变。
 
 ## 职责与调用链
 

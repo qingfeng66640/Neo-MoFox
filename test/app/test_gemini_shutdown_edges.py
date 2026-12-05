@@ -114,7 +114,7 @@ async def test_shutdown_closes_gemini_before_database_and_never_retries(
     close = AsyncMock(side_effect=RuntimeError(SECRET) if close_fails else None)
     stop_error = RuntimeError("database shutdown test boundary")
     close_engine = AsyncMock(side_effect=stop_error)
-    monkeypatch.setattr("src.kernel.llm.model_client.runtime.close_default_model_clients", close)
+    monkeypatch.setattr("src.kernel.llm.model_client.provider_probe.close_default_model_clients", close)
     monkeypatch.setattr(db, "close_engine", close_engine)
     sequence = MagicMock()
     sequence.attach_mock(close, "close_gemini")
@@ -153,7 +153,7 @@ async def test_shutdown_collects_multiple_step_errors_without_sensitive_detail(
     isolated_bot.event_bus.publish.side_effect = stop_event_error
     close = AsyncMock(side_effect=ValueError(SECRET))
     close_engine = AsyncMock()
-    monkeypatch.setattr("src.kernel.llm.model_client.runtime.close_default_model_clients", close)
+    monkeypatch.setattr("src.kernel.llm.model_client.provider_probe.close_default_model_clients", close)
     monkeypatch.setattr(db, "close_engine", close_engine)
     parser = isolated_bot._command_parser
     signals = isolated_bot._signal_handler

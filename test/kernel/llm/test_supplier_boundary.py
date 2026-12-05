@@ -42,19 +42,19 @@ def test_transport_snapshot_repr_hides_authentication_values() -> None:
 @pytest.mark.asyncio
 async def test_runtime_contract_and_owned_close(monkeypatch: pytest.MonkeyPatch) -> None:
     """统一关闭仅委托旧关闭入口，不构造默认客户端或扫描注入对象。"""
-    from src.kernel.llm.model_client import runtime
+    from src.kernel.llm.model_client import provider_probe
     close = AsyncMock()
     monkeypatch.setattr(gemini_client, "close_gemini_clients", close)
     monkeypatch.setattr(gemini_client, "get_default_gemini_client", None)
-    await runtime.close_default_model_clients()
+    await provider_probe.close_default_model_clients()
     close.assert_awaited_once_with()
-    result = runtime.ProviderProbeResult("available", "固定消息")
+    result = provider_probe.ProviderProbeResult("available", "固定消息")
     with pytest.raises(FrozenInstanceError):
         result.detail = "更改"  # type: ignore[misc]
-    assert runtime.get_provider_probe(" AIOHTTP-GEMINI ").requires_model_entries
-    assert not runtime.get_provider_probe("openai").requires_model_entries
-    assert runtime.get_provider_probe("openai").allows_anonymous_probe
-    assert not runtime.get_provider_probe("gemini").allows_anonymous_probe
+    assert provider_probe.get_provider_probe(" AIOHTTP-GEMINI ").requires_model_entries
+    assert not provider_probe.get_provider_probe("openai").requires_model_entries
+    assert provider_probe.get_provider_probe("openai").allows_anonymous_probe
+    assert not provider_probe.get_provider_probe("gemini").allows_anonymous_probe
 
 
 @pytest.mark.parametrize("client_type", [
@@ -66,22 +66,22 @@ def test_removed_provider_probe_rejected_before_http(
     monkeypatch: pytest.MonkeyPatch, client_type: str,
 ) -> None:
     """已移除类型在选择探测器时拒绝，不构造 HTTP 客户端或返回跳过结果。"""
-    from src.kernel.llm.model_client import runtime
+    from src.kernel.llm.model_client import provider_probe
 
     def forbidden_client(**kwargs: Any) -> httpx.AsyncClient:
         """拒绝创建网络客户端。"""
         raise AssertionError("已移除类型不得创建 HTTP 客户端")
 
-    monkeypatch.setattr(runtime.httpx, "AsyncClient", forbidden_client)
+    monkeypatch.setattr(provider_probe.httpx, "AsyncClient", forbidden_client)
     with pytest.raises(exceptions.LLMProviderUnavailableError, match="不支持的 client_type") as error:
-        runtime.get_provider_probe(client_type)
+        provider_probe.get_provider_probe(client_type)
     assert "jev_api" not in str(error.value)
 
 
 @pytest.mark.parametrize("client_type", ["unknown_provider", "gemni", "", "  ", 123, None])
 def test_probe_rejects_invalid_client_type(client_type: object) -> None:
     """无效类型不得取得通用探测器，错误不回显原始类型值。"""
-    from src.kernel.llm.model_client.runtime import get_provider_probe
+    from src.kernel.llm.model_client.provider_probe import get_provider_probe
 
     with pytest.raises(exceptions.LLMProviderUnavailableError, match="不支持的 client_type") as error:
         get_provider_probe(client_type)
@@ -90,7 +90,7 @@ def test_probe_rejects_invalid_client_type(client_type: object) -> None:
 
 def test_probe_rejects_vertex_before_choosing_transport() -> None:
     """Vertex AI 仍需独立认证，不能取得通用或 Gemini 探测器。"""
-    from src.kernel.llm.model_client.runtime import get_provider_probe
+    from src.kernel.llm.model_client.provider_probe import get_provider_probe
 
     with pytest.raises(exceptions.LLMProviderUnavailableError, match="Vertex AI"):
         get_provider_probe(" Vertex-AI ")
@@ -99,7 +99,7 @@ def test_probe_rejects_vertex_before_choosing_transport() -> None:
 @pytest.mark.asyncio
 async def test_sdk_probe_groups_closes_and_sanitizes(monkeypatch: pytest.MonkeyPatch) -> None:
     """真实 SDK 按传输快照分组、关闭响应和临时 transport，错误组互相隔离。"""
-    from src.kernel.llm.model_client.runtime import get_provider_probe
+    from src.kernel.llm.model_client.provider_probe import get_provider_probe
     transports: list[ProbeTransport] = []
     requests: list[httpx.Request] = []
     bodies: list[ProbeBody] = []
@@ -175,7 +175,7 @@ async def test_probe_preserves_all_group_dimensions(
     monkeypatch: pytest.MonkeyPatch, changes: dict[str, Any],
 ) -> None:
     """真实 SDK 分别探测 key/root/version/timeout/trust/IPv4/headers 的独立配置。"""
-    from src.kernel.llm.model_client.runtime import get_provider_probe
+    from src.kernel.llm.model_client.provider_probe import get_provider_probe
     requests: list[httpx.Request] = []
     flags: list[bool] = []
 
@@ -228,7 +228,7 @@ def test_sdk_subclass_suppresses_trace_without_execution_sdk_logic() -> None:
 @pytest.mark.asyncio
 async def test_probe_bad_entries_and_provider_only(monkeypatch: pytest.MonkeyPatch) -> None:
     """全坏不网络回退，无模型探测明确声明未覆盖模型。"""
-    from src.kernel.llm.model_client.runtime import get_provider_probe
+    from src.kernel.llm.model_client.provider_probe import get_provider_probe
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -255,7 +255,7 @@ async def test_probe_bad_entries_and_provider_only(monkeypatch: pytest.MonkeyPat
 async def test_probe_cancellation_closes_without_visiting_next_group(monkeypatch: pytest.MonkeyPatch) -> None:
     """真实 SDK 读取取消仍关闭响应和自有传输，不转成普通结果或访问后组。"""
     from src.kernel.concurrency import get_task_manager
-    from src.kernel.llm.model_client.runtime import get_provider_probe
+    from src.kernel.llm.model_client.provider_probe import get_provider_probe
     entered = asyncio.Event()
     release = asyncio.Event()
     body_closed = asyncio.Event()
@@ -313,7 +313,7 @@ async def test_probe_cancellation_closes_without_visiting_next_group(monkeypatch
 @pytest.mark.asyncio
 async def test_legacy_models_http_status_is_not_request_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     """旧协议保留 Bearer GET 和 4xx 状态报告，不调用 raise_for_status。"""
-    from src.kernel.llm.model_client import runtime
+    from src.kernel.llm.model_client import provider_probe
     original = httpx.AsyncClient
     requests: list[httpx.Request] = []
 
@@ -328,8 +328,8 @@ async def test_legacy_models_http_status_is_not_request_failure(monkeypatch: pyt
         """注入离线传输，不改变真实 HTTPX 客户端行为。"""
         return original(transport=httpx.MockTransport(handler), **kwargs)
 
-    monkeypatch.setattr(runtime.httpx, "AsyncClient", factory)
-    result = (await runtime.get_provider_probe("anthropic").check([entry()], 1))[0]
+    monkeypatch.setattr(provider_probe.httpx, "AsyncClient", factory)
+    result = (await provider_probe.get_provider_probe("anthropic").check([entry()], 1))[0]
     assert result.status == "available" and "HTTP 403" in result.detail
     assert "private-upstream-body" not in result.detail and len(requests) == 1
 
@@ -337,7 +337,7 @@ async def test_legacy_models_http_status_is_not_request_failure(monkeypatch: pyt
 @pytest.mark.asyncio
 async def test_default_close_leaves_external_client_and_borrowed_transport(monkeypatch: pytest.MonkeyPatch) -> None:
     """默认关闭不创建实例，也不回收外部 Gemini 实例或其借用 transport。"""
-    from src.kernel.llm.model_client import runtime
+    from src.kernel.llm.model_client import provider_probe
     closed: list[bool] = []
 
     class BorrowedTransport(httpx.MockTransport):
@@ -357,7 +357,7 @@ async def test_default_close_leaves_external_client_and_borrowed_transport(monke
     lease.active -= 1
     monkeypatch.setattr(gemini_client, "_default_client", None)
     try:
-        await runtime.close_default_model_clients()
+        await provider_probe.close_default_model_clients()
         assert gemini_client._default_client is None
         assert not lease.http.is_closed and not closed
     finally:
@@ -370,7 +370,7 @@ async def test_default_close_leaves_external_client_and_borrowed_transport(monke
 @pytest.mark.asyncio
 async def test_probe_results_have_safe_entry_and_group_indices(monkeypatch: pytest.MonkeyPatch) -> None:
     """坏条目与去重后的探测组具有独立安全序号，不依赖配置原文定位。"""
-    from src.kernel.llm.model_client import runtime
+    from src.kernel.llm.model_client import provider_probe
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -383,7 +383,7 @@ async def test_probe_results_have_safe_entry_and_group_indices(monkeypatch: pyte
         return httpx.MockTransport(handler)
 
     monkeypatch.setattr(gemini_client, "build_httpx_transport", factory)
-    results = await runtime.get_provider_probe("gemini").check([
+    results = await provider_probe.get_provider_probe("gemini").check([
         entry(api_key=""), entry(), entry(model_identifier="another"), entry(api_key="other-key"),
     ], 1)
     assert len(requests) == 2 and len(results) == 3
@@ -392,7 +392,7 @@ async def test_probe_results_have_safe_entry_and_group_indices(monkeypatch: pyte
     assert len(invalid) == 1 and invalid[0].entry_index == 1 and invalid[0].group_index is None
     assert [(item.group_index, item.covered_models) for item in groups] == [(1, 2), (2, 1)]
     assert all(item.entry_index is None for item in groups)
-    legacy = runtime.ProviderProbeResult("available", "固定消息", 2, 1)
+    legacy = provider_probe.ProviderProbeResult("available", "固定消息", 2, 1)
     assert legacy.entry_index is None and legacy.group_index is None
     assert all(secret not in " ".join(item.detail for item in results)
                for secret in ("private-provider", "probe.invalid", "other-key"))
@@ -404,7 +404,7 @@ async def test_probe_ignores_generation_shape_but_generation_rejects_before_post
 ) -> None:
     """非生成预检只验证传输；错误生成形状仍由真实生成入口明确拒绝。"""
     from src.kernel.llm.exceptions import LLMConfigurationError
-    from src.kernel.llm.model_client.runtime import get_provider_probe
+    from src.kernel.llm.model_client.provider_probe import get_provider_probe
     from src.kernel.llm.payload import LLMPayload, Text
     from src.kernel.llm.roles import ROLE
     requests: list[httpx.Request] = []
@@ -439,12 +439,12 @@ async def test_probe_ignores_generation_shape_but_generation_rejects_before_post
 def test_probe_check_annotations_resolve_without_import_order_dependency() -> None:
     """探测入口的真实类型注解可解析，不依赖仅类型检查期的名称绑定。"""
     from typing import get_type_hints
-    from src.kernel.llm.model_client.runtime import ProviderProbeResult
+    from src.kernel.llm.model_client.provider_probe import ProviderProbeResult
     hints = get_type_hints(gemini_client.GeminiProviderProbe.check)
     assert hints["return"] == list[ProviderProbeResult]
 
 
-@pytest.mark.parametrize("first", ["gemini_client", "runtime", "probe_contract"])
+@pytest.mark.parametrize("first", ["gemini_client", "provider_probe", "probe_contract"])
 def test_probe_contract_cold_import_order(first: str) -> None:
     """冷进程按不同顺序导入契约和适配器，类型解析不触发循环依赖。"""
     import subprocess
@@ -454,10 +454,10 @@ def test_probe_contract_cold_import_order(first: str) -> None:
     code = (
         "import importlib; from typing import get_type_hints; "
         f"importlib.import_module('src.kernel.llm.model_client.{first}'); "
-        "from src.kernel.llm.model_client import gemini_client, runtime, probe_contract; "
-        "assert runtime.ProviderProbeResult is probe_contract.ProviderProbeResult; "
+        "from src.kernel.llm.model_client import gemini_client, provider_probe, probe_contract; "
+        "assert provider_probe.ProviderProbeResult is probe_contract.ProviderProbeResult; "
         "assert get_type_hints(gemini_client.GeminiProviderProbe.check)['return'] "
-        "== list[runtime.ProviderProbeResult]"
+        "== list[provider_probe.ProviderProbeResult]"
     )
     result = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr

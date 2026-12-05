@@ -14,7 +14,7 @@ from src.kernel.llm.model_client import ModelClientRegistry
 from src.kernel.llm.model_client.anthropic_client import AnthropicChatClient
 from src.kernel.llm.model_client.gemini_client import GeminiChatClient
 from src.kernel.llm.model_client.openai_client import OpenAIChatClient
-from src.kernel.llm.model_client.runtime import get_provider_probe
+from src.kernel.llm.model_client.provider_probe import get_provider_probe
 from src.kernel.llm.types import ModelEntry
 
 

@@ -13,7 +13,7 @@ from src.core.config import model_config as model_config_module
 from src.core.config.model_config import APIProviderSection, ModelConfig
 from src.kernel.llm import LLMProviderUnavailableError
 from src.kernel.llm.model_client.registry import ModelClientRegistry
-from src.kernel.llm.model_client.runtime import get_provider_probe
+from src.kernel.llm.model_client.provider_probe import get_provider_probe
 from src.kernel.llm.types import ModelEntry
 
 

@@ -111,7 +111,7 @@ async def test_shutdown_waits_daemon_lease_before_final_pool_close(
 
     source = SimpleNamespace(is_running=True, stop=stop_source)
     runtime_bot._stream_loop_manager = source
-    monkeypatch.setattr("src.kernel.llm.model_client.runtime.close_default_model_clients", close_pool)
+    monkeypatch.setattr("src.kernel.llm.model_client.provider_probe.close_default_model_clients", close_pool)
     monkeypatch.setattr("src.kernel.db.close_engine", AsyncMock())
     runtime_bot._owned_resources.add("database")
     task = manager.create_task(daemon_request(), name="chat_stream_offline", daemon=True).task
@@ -171,7 +171,7 @@ async def test_shutdown_per_step_timeout_leaves_active_pool_and_restores_termina
         "timeout": 2, "extra_params": {"trust_env": False},
     })
     close = AsyncMock(wraps=client.aclose)
-    monkeypatch.setattr("src.kernel.llm.model_client.runtime.close_default_model_clients", close)
+    monkeypatch.setattr("src.kernel.llm.model_client.provider_probe.close_default_model_clients", close)
     monkeypatch.setattr("src.kernel.db.close_engine", AsyncMock(side_effect=RuntimeError("unexpected database")))
 
     async def blocked() -> None:
@@ -248,7 +248,7 @@ async def test_managed_shutdown_excludes_its_own_task(
     manager = TaskManager()
     runtime_bot.task_manager = manager
     close = AsyncMock()
-    monkeypatch.setattr("src.kernel.llm.model_client.runtime.close_default_model_clients", close)
+    monkeypatch.setattr("src.kernel.llm.model_client.provider_probe.close_default_model_clients", close)
     monkeypatch.setattr("src.kernel.db.close_engine", AsyncMock(side_effect=RuntimeError("managed boundary")))
     runtime_bot._owned_resources.add("database")
     runner = manager.create_task(runtime_bot.shutdown(timeout=0.1), name="managed_shutdown").task
@@ -280,7 +280,7 @@ async def test_fallback_cancellation_always_restores_terminal_and_signals(
         entered.set()
         await asyncio.Event().wait()
 
-    monkeypatch.setattr("src.kernel.llm.model_client.runtime.close_default_model_clients", close_pool)
+    monkeypatch.setattr("src.kernel.llm.model_client.provider_probe.close_default_model_clients", close_pool)
     supervisor = TaskManager()
     supervisor.shutdown_process_pool(wait=False)
     runner = supervisor.create_task(runtime_bot.shutdown()).task
@@ -307,7 +307,7 @@ async def test_fallback_restoration_errors_do_not_replace_primary_failure(
     parser, signals = runtime_bot._command_parser, runtime_bot._signal_handler
     parser.close.side_effect = ValueError("parser secret") if parser_fails else None
     signals.restore_handlers.side_effect = ValueError("signal secret") if signal_fails else None
-    monkeypatch.setattr("src.kernel.llm.model_client.runtime.close_default_model_clients", AsyncMock(
+    monkeypatch.setattr("src.kernel.llm.model_client.provider_probe.close_default_model_clients", AsyncMock(
         side_effect=ValueError("network secret") if network_fails else None,
     ))
     with pytest.raises(BotShutdownError) as caught:
@@ -430,7 +430,7 @@ async def test_normal_shutdown_restores_once_without_active_tasks(
     """无活动请求的正常退出仍恰好关闭池并恢复同步资源。"""
     parser, signals = runtime_bot._command_parser, runtime_bot._signal_handler
     close = AsyncMock()
-    monkeypatch.setattr("src.kernel.llm.model_client.runtime.close_default_model_clients", close)
+    monkeypatch.setattr("src.kernel.llm.model_client.provider_probe.close_default_model_clients", close)
     monkeypatch.setattr("src.kernel.db.close_engine", AsyncMock())
     monkeypatch.setattr("src.kernel.vector_db.close_all_vector_db_services", AsyncMock())
     monkeypatch.setattr("src.app.cloud_telemetry.close_cloud_telemetry_runtime", AsyncMock())
@@ -491,7 +491,7 @@ async def test_pool_close_step_is_bounded_and_late_cleanup_is_joined(
             await client.aclose()
 
     close = AsyncMock(side_effect=close_pool)
-    monkeypatch.setattr("src.kernel.llm.model_client.runtime.close_default_model_clients", close)
+    monkeypatch.setattr("src.kernel.llm.model_client.provider_probe.close_default_model_clients", close)
     supervisor = TaskManager()
     supervisor.shutdown_process_pool(wait=False)
     runner = supervisor.create_task(runtime_bot.shutdown(timeout=0.1 if interruption == "timeout" else 5)).task
@@ -551,7 +551,7 @@ async def test_failure_before_chat_stop_collects_all_step_errors(
     close = AsyncMock(side_effect=secondary)
     source = SimpleNamespace(is_running=True, stop=AsyncMock())
     runtime_bot._stream_loop_manager = source
-    monkeypatch.setattr("src.kernel.llm.model_client.runtime.close_default_model_clients", close)
+    monkeypatch.setattr("src.kernel.llm.model_client.provider_probe.close_default_model_clients", close)
     with pytest.raises(BotShutdownError, match="关闭开始遥测: RuntimeError.*默认模型资源: RuntimeError") as caught:
         await runtime_bot.shutdown()
     source.stop.assert_awaited_once_with()

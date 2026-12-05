@@ -13,7 +13,7 @@ from src.core.config.model_config import APIProviderSection, ModelConfig, ModelI
 from src.kernel.llm.exceptions import LLMProviderUnavailableError
 from src.kernel.llm.model_client import ProviderModelInfo
 from src.kernel.llm.model_client.registry import get_model_lister
-from src.kernel.llm.model_client.runtime import ProviderProbeResult, get_provider_probe
+from src.kernel.llm.model_client.provider_probe import ProviderProbeResult, get_provider_probe
 
 
 def _provider_transport_entry(

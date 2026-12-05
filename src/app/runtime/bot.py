@@ -1565,7 +1565,7 @@ class Bot:
 
         此步骤在 step() 的独立 timeout 上下文中被调用。
         """
-        from src.kernel.llm.model_client.runtime import close_default_model_clients
+        from src.kernel.llm.model_client.provider_probe import close_default_model_clients
 
         await close_default_model_clients()
 

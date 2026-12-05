@@ -23,7 +23,7 @@ class RecordingProbe:
         self, entries: list[dict[str, Any]], timeout: float, *, provider_only: bool = False,
     ) -> list[Any]:
         """记录 entries、预算与覆盖范围，返回供应商无关结果。"""
-        from src.kernel.llm.model_client.runtime import ProviderProbeResult
+        from src.kernel.llm.model_client.provider_probe import ProviderProbeResult
 
         self.calls.append((entries, timeout, provider_only))
         return [ProviderProbeResult("available", "本地探测可用", len(entries), 1)]
@@ -188,7 +188,7 @@ async def test_legacy_anonymous_probe_when_key_rotation_fails(monkeypatch: pytes
 async def test_domain_results_have_safe_provider_and_group_locations(monkeypatch: pytest.MonkeyPatch) -> None:
     """多个提供商与分组结果保留序号，可定位而不输出敏感名称或地址。"""
     from src.core.managers import llm_runtime
-    from src.kernel.llm.model_client.runtime import ProviderProbeResult
+    from src.kernel.llm.model_client.provider_probe import ProviderProbeResult
 
     class LocatedProbe(RecordingProbe):
         """返回两个分组，使安全上下文能在展平后保留。"""

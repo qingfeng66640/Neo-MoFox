@@ -83,7 +83,7 @@ async def test_preflight_uses_sdk_list_only(
 async def test_shutdown_closes_gemini_even_when_shutdown_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     """前序关闭失败时，仍在原事件循环等待 Gemini 资源清理。"""
     from src.app.runtime.exceptions import BotShutdownError
-    from src.kernel.llm.model_client import runtime as model_runtime
+    from src.kernel.llm.model_client import provider_probe as model_runtime
 
     close = AsyncMock()
     monkeypatch.setattr(model_runtime, "close_default_model_clients", close)
