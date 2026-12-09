@@ -79,5 +79,5 @@ Jev、Vertex AI 和无效 `client_type` 不提供此公共模型列表能力。�
 ## 相关文档
 
 - [Model Client 模块](./README.md)
-- [启动探测与默认资源边界](./runtime.md)
+- [启动探测与默认资源边界](./provider_probe.md)
 - [LLM 模块总览](../README.md)

@@ -10,7 +10,7 @@
 - 测活只检查首个响应，不收集或报告完整模型清单，也不发送生成请求。Gemini 使用官方 `google-genai` SDK 并设置 `page_size=1`；探测使用独占临时资源，不借用生成池。OpenAI 与 Anthropic 的 HTTP 状态仍可作为端点可达性信息，例如 403 说明收到服务端响应，但不证明认证、生成权限或配额可用。
 - Jev、Vertex AI 和无效 `client_type` 在请求前拒绝；已识别的 Bedrock 保留原有 legacy 测活路径，不代表它支持公共模型列表能力。
 
-轻量共享契约 `probe_contract.py` 不依赖 adapter，`runtime.py` 重导出同一类型。探测结果 `ProviderProbeResult` 仅含状态 `available/unverified/unsupported`、安全说明、模型覆盖数量、分组数量和条目／组序号；core 追加按配置顺序的 provider 序号，便于定位而不输出敏感名称。不返回 SDK、池、lease、凭据、URL、模型清单或响应原文。`available` 仅说明该非生成探测完成，不保证模型生成、认证配额或计费可用。
+轻量共享契约 `probe_contract.py` 不依赖 adapter，`provider_probe.py` 重导出同一类型。探测结果 `ProviderProbeResult` 仅含状态 `available/unverified/unsupported`、安全说明、模型覆盖数量、分组数量和条目／组序号；core 追加按配置顺序的 provider 序号，便于定位而不输出敏感名称。不返回 SDK、池、lease、凭据、URL、模型清单或响应原文。`available` 仅说明该非生成探测完成，不保证模型生成、认证配额或计费可用。
 
 列表入口不静默降级到其他协议，缺少列表能力时会明确报告不支持；HTTP/SDK 错误不会被伪装成空清单。启动测活对普通错误按既有条目隔离规则处理，取消继续传播。
 

@@ -30,7 +30,7 @@ Bot.initialize() 采用单条进度链路，按阶段推进。
 
 - 配置系统：加载 core/model 配置。
 - 日志系统：初始化 logger。
-- LLM 预检：按配置安排 core 的通用非生成探测，只消费安全结果与覆盖计数；协议、SDK、认证和资源由 kernel 能力处理，见 [技术边界](../llm/model_client/runtime.md)。
+- LLM 预检：按配置安排 core 的通用非生成探测，只消费安全结果与覆盖计数；协议、SDK、认证和资源由 kernel 能力处理，见 [技术边界](../llm/model_client/provider_probe.md)。
 - 事件总线、任务管理器、调度器、WatchDog。
 - 数据库与 schema 对齐。
 - 向量数据库、JSON 存储初始化。
