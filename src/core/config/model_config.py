@@ -28,10 +28,14 @@
 """
 
 from threading import Lock as ThreadLock
-from typing import Any, ClassVar, Literal, cast
+from typing import Any, ClassVar, Literal, Self, cast
 
-from pydantic import ConfigDict, field_validator
+from pydantic import ConfigDict, field_validator, model_validator
 from src.kernel.config import ConfigBase, SectionBase, config_section, Field
+from src.kernel.llm.policy import (
+    PolicyParams,
+    validate_policy_params,
+)
 from src.kernel.llm.types import ModelEntry, ModelSet
 
 from .core_config import CoreConfig
@@ -219,6 +223,25 @@ class ModelInfoSection(SectionBase):
 # ==============================================================================
 
 
+def _validate_task_policy(
+    policy_name: str,
+    raw_params: dict[str, Any],
+    model_list: list[str],
+) -> PolicyParams:
+    """校验任务策略参数，并检查权重模型名是否命中 model_list。"""
+    params = validate_policy_params(policy_name, raw_params)
+    weights = getattr(params, "weights", None)
+    if policy_name == "weighted_round_robin" and weights and model_list:
+        config_names = set(model_list)
+        if not any(name in config_names for name in weights):
+            raise ValueError(
+                "weighted_round_robin 的 weights 中没有任何模型配置名命中当前 "
+                f"任务的 model_list（weights keys = {sorted(weights)}，"
+                f"model_list = {sorted(config_names)}）；请检查模型名拼写"
+            )
+    return params
+
+
 @config_section("tasks")
 class TaskConfigSection(SectionBase):
     """任务配置节
@@ -232,12 +255,12 @@ class TaskConfigSection(SectionBase):
     )
     policy: str = Field(
         default="",
-        description="任务级调度策略名称（round_robin/load_balanced/weighted_round_robin），留空时使用 core.toml [llm].default_policy",
+        description="任务级调度策略名称（load_balanced/round_robin/weighted_round_robin），留空时使用 core.toml [llm].default_policy",
     )
     policy_params: dict[str, Any] = Field(
         default_factory=dict,
         description=(
-            "策略参数字典，原样透传给策略构造函数（参数定义与校验由各策略类自行承担）。"
+            "策略参数字典，按所选策略的 Pydantic 参数模型校验。"
             "未配置 policy 时，参数跟随 core.toml [llm].default_policy 对应的策略。"
             "TOML 示例："
             "[model_tasks.replyer]\n"
@@ -263,6 +286,13 @@ class TaskConfigSection(SectionBase):
         default=None,
         description="嵌入模型输出向量维度",
     )
+
+    @model_validator(mode="after")
+    def _validate_policy_config(self) -> Self:
+        """显式配置 policy 时，在配置加载阶段校验参数。"""
+        if self.policy:
+            _validate_task_policy(self.policy, self.policy_params, self.model_list)
+        return self
 
 
 # ==============================================================================
@@ -331,7 +361,7 @@ class ModelTasksSection(SectionBase):
             TaskConfigSection: 任务配置
 
         Raises:
-            ValueError: 如果任务未找到、未配置，或 policy_params 与 policy 配置不一致
+            ValueError: 如果任务未找到、未配置，或策略参数校验失败
         """
         if hasattr(self, task_name):
             config = getattr(self, task_name)
@@ -557,6 +587,13 @@ class ModelConfig(ConfigBase):
             core_config = get_core_config()
             policy_name = core_config.llm.default_policy
 
+        policy_params: dict[str, Any] = {}
+        if policy_name:
+            validated_params = _validate_task_policy(
+                policy_name, task_config.policy_params, task_config.model_list
+            )
+            policy_params = validated_params.model_dump(exclude_unset=True)
+
         defaults = self._global_transport_params(core_config)
         model_set: ModelSet = []
         for name in task_config.model_list:
@@ -565,9 +602,11 @@ class ModelConfig(ConfigBase):
             )
             # 调度元数据只属于任务，不传给按名称查询和供应商预检。
             entry["_config_name"] = name
+            # 任务级策略 stamp：kernel 侧 resolve_policy 读取并按 Pydantic
+            # 参数模型再次校验；这里写入经过校验的规范化参数。
             if policy_name:
                 entry["_policy_name"] = policy_name
-                entry["_policy_params"] = dict(task_config.policy_params)
+                entry["_policy_params"] = dict(policy_params)
             model_set.append(entry)
         return model_set
 

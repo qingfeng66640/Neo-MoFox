@@ -16,6 +16,7 @@ from src.kernel.llm.exceptions import LLMContextError
 from src.kernel.llm.model_client.gemini_client import GeminiChatClient
 from src.kernel.llm.model_client.gemini_codec import target_identity
 from src.kernel.llm.model_client.registry import ModelClientRegistry
+from src.kernel.llm.policy.config import WeightedRoundRobinPolicyParams
 from src.kernel.llm.policy.round_robin import RoundRobinPolicy
 from src.kernel.llm.policy.weighted_round_robin import WeightedRoundRobinPolicy
 from test.kernel.llm.test_gemini_client import model
@@ -240,7 +241,9 @@ async def test_partial_weights_allow_locked_tool_continuation(
         [{"text": "sunny"}], [{"text": "continued"}], [{"text": "fresh"}],
     ])
     entries = [dict(model(), _config_name=name, model_identifier=f"gemini-{name}") for name in ("a", "b")]
-    policy = WeightedRoundRobinPolicy(weights={weighted_name: 1})
+    policy = WeightedRoundRobinPolicy(
+        WeightedRoundRobinPolicyParams(weights={weighted_name: 1})
+    )
     clients = ModelClientRegistry(gemini=client)
     request = LLMRequest(model_set=entries, clients=clients, policy=policy, enable_metrics=False)
     request.add_payload(LLMPayload(ROLE.USER, Text("hello")))
